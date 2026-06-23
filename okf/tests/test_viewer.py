@@ -163,3 +163,39 @@ def test_node_colors_match_palette(tmp_path: Path):
 def test_raises_when_bundle_missing(tmp_path: Path):
     with pytest.raises(FileNotFoundError):
         generate_visualization(tmp_path / "nope", tmp_path / "viz.html")
+
+
+def test_absolute_cross_links_become_edges(tmp_path: Path):
+    # A link of the form /tables/b.md (absolute, bundle-root-relative) is the
+    # form SPEC §5.1 recommends; it must produce a graph edge just like a
+    # relative link does.
+    bundle = tmp_path / "bundle"
+    _write(
+        bundle / "tables" / "a.md",
+        """
+        ---
+        type: BigQuery Table
+        title: A
+        description: Table A.
+        timestamp: '2026-05-28T00:00:00+00:00'
+        ---
+        References [b](/tables/b.md) via an absolute link.
+        """,
+    )
+    _write(
+        bundle / "tables" / "b.md",
+        """
+        ---
+        type: BigQuery Table
+        title: B
+        description: Table B.
+        timestamp: '2026-05-28T00:00:00+00:00'
+        ---
+        Plain table.
+        """,
+    )
+    out = tmp_path / "viz.html"
+    generate_visualization(bundle, out)
+    data = _extract_bundle_data(out.read_text(encoding="utf-8"))
+    pairs = {(e["data"]["source"], e["data"]["target"]) for e in data["edges"]}
+    assert ("tables/a", "tables/b") in pairs
